@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#0d1117">
+<title>雷达聚合台</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { height:100%; font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+    background:radial-gradient(1200px 600px at 80% -10%, #16233d 0%, #0d1117 55%);
+    color:#e6edf3; overflow:hidden; }
+
+  /* ===== 顶部导航 ===== */
+  .topbar {
+    display:flex; align-items:center; gap:12px;
+    padding:12px 18px; height:60px;
+    background:rgba(22,27,34,.72); backdrop-filter:blur(12px);
+    border-bottom:1px solid rgba(48,54,61,.6);
+    user-select:none; position:relative; z-index:10;
+  }
+  .logo { display:flex; align-items:center; gap:9px; font-weight:800; font-size:17px;
+    letter-spacing:.5px; white-space:nowrap; }
+  .logo .icon { width:26px; height:26px; border-radius:8px;
+    background:linear-gradient(135deg,#1f6feb,#58a6ff);
+    display:flex; align-items:center; justify-content:center;
+    color:#fff; font-size:14px; box-shadow:0 2px 10px rgba(31,111,235,.4); }
+  .logo .dot { color:#58a6ff; }
+
+  .tabs { display:flex; gap:7px; margin-left:14px; flex:1; overflow-x:auto; scrollbar-width:none; }
+  .tabs::-webkit-scrollbar { display:none; }
+  .tab {
+    display:flex; align-items:center; gap:7px;
+    padding:8px 15px; border-radius:10px; border:1px solid rgba(48,54,61,.8);
+    background:rgba(33,38,45,.8); color:#8b949e; cursor:pointer; white-space:nowrap;
+    font-size:13px; transition:all .18s ease;
+  }
+  .tab .pdot { width:7px; height:7px; border-radius:50%; background:currentColor; opacity:.75; }
+  .tab:hover { color:#e6edf3; border-color:#58a6ff66; transform:translateY(-1px); }
+  .tab.active {
+    background:linear-gradient(135deg,#1f6feb,#388bfd);
+    color:#fff; border-color:transparent; font-weight:600;
+    box-shadow:0 3px 14px rgba(31,111,235,.35);
+  }
+  .tab.active .pdot { background:#fff; opacity:1; }
+
+  .tools { display:flex; gap:7px; }
+  .btn {
+    display:flex; align-items:center; gap:5px;
+    padding:8px 13px; border-radius:10px; border:1px solid rgba(48,54,61,.8);
+    background:rgba(33,38,45,.8); color:#c9d1d9; cursor:pointer; font-size:13px;
+    transition:all .15s;
+  }
+  .btn:hover { background:#30363d; transform:translateY(-1px); }
+  .btn:active { transform:scale(.95); }
+  .btn.out { color:#58a6ff; border-color:#58a6ff55; }
+  .btn.out:hover { background:#1f6feb22; }
+
+  /* ===== 面板区 ===== */
+  .stage { position:relative; height:calc(100% - 60px); }
+  .panel { position:absolute; inset:0; display:none; opacity:0; transition:opacity .25s ease; }
+  .panel.active { display:block; opacity:1; }
+  .panel iframe { width:100%; height:100%; border:none; background:#0d1117; }
+
+  /* 加载遮罩 */
+  .loading {
+    position:absolute; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:14px;
+    background:radial-gradient(800px 400px at 50% 30%, #151f31 0%, #0d1117 60%);
+    z-index:5; transition:opacity .35s;
+  }
+  .loading.hide { opacity:0; pointer-events:none; }
+  .spinner {
+    width:38px; height:38px; border-radius:50%;
+    border:3px solid #21262d; border-top-color:#58a6ff;
+    animation:spin 1s cubic-bezier(.6,.2,.4,.8) infinite;
+    box-shadow:0 0 20px rgba(88,166,255,.15);
+  }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .loading p { color:#8b949e; font-size:13px; letter-spacing:.3px; }
+
+  /* 状态条 */
+  .statusbar {
+    position:absolute; left:0; right:0; bottom:0; z-index:6;
+    display:flex; align-items:center; gap:9px;
+    padding:6px 14px; background:rgba(13,17,23,.82);
+    border-top:1px solid rgba(48,54,61,.5);
+    font-size:11.5px; color:#8b949e;
+    backdrop-filter:blur(6px);
+  }
+  .statusbar .led { width:7px; height:7px; border-radius:50%; background:#3fb950;
+    box-shadow:0 0 6px rgba(63,185,80,.6); }
+  .statusbar .st-url { margin-left:auto; opacity:.7; font-family:ui-monospace,monospace; font-size:11px;
+    max-width:55%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+  /* 移动端适配 */
+  @media (max-width:640px) {
+    .topbar { padding:10px 12px; height:56px; gap:8px; }
+    .logo span:not(.icon) { display:none; }
+    .tab { padding:7px 11px; font-size:12px; }
+    .btn { padding:7px 10px; }
+    .btn span { display:none; }
+    .stage { height:calc(100% - 56px); }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="logo"><span class="icon">◉</span><span>雷达聚合台</span></div>
+  <div class="tabs" id="tabs"></div>
+  <div class="tools">
+    <button class="btn out" id="openBtn" title="在新标签页打开当前雷达(推荐 iframe 进不去的用这个)">↗ <span>新开</span></button>
+    <button class="btn" id="reloadBtn" title="刷新当前雷达">⟳ <span>刷新</span></button>
+    <button class="btn" id="fullBtn" title="全屏">⛶ <span>全屏</span></button>
+  </div>
+</div>
+
+<div class="stage" id="stage"></div>
+
+<script>
+// ===== 雷达配置 =====
+const RADARS = [
+  { id:'dfm',    name:'enen 雷达',  url:'https://enenh.com/',       color:'#58a6ff' },
+  { id:'webrad', name:'时间雷达',   url:'http://timee.now.cc/',      color:'#a5d6ff' },
+  { id:'apex',   name:'APEX 雷达',  url:'http://140.210.8.34/',      color:'#f0883e' },
+];
+
+// ===== 渲染标签 =====
+const tabsEl = document.getElementById('tabs');
+RADARS.forEach((r, i) => {
+  const b = document.createElement('button');
+  b.className = 'tab' + (i === 0 ? ' active' : '');
+  b.innerHTML = '<span class="pdot" style="background:' + r.color + '"></span><span>' + r.name + '</span>';
+  b.dataset.id = r.id;
+  b.onclick = () => switchTo(r.id);
+  tabsEl.appendChild(b);
+});
+
+// ===== 渲染面板 =====
+const stageEl = document.getElementById('stage');
+const panels = {};
+RADARS.forEach(r => {
+  const panel = document.createElement('div');
+  panel.className = 'panel' + (RADARS[0].id === r.id ? ' active' : '');
+  panel.dataset.id = r.id;
+
+  const loading = document.createElement('div');
+  loading.className = 'loading';
+  loading.innerHTML = '<div class="spinner"></div><p>正在连接 ' + r.name + ' …</p>';
+
+  const iframe = document.createElement('iframe');
+  iframe.src = r.url;
+  iframe.setAttribute('allow', 'geolocation; microphone; camera');
+  iframe.addEventListener('load', () => loading.classList.add('hide'));
+
+  const status = document.createElement('div');
+  status.className = 'statusbar';
+  status.innerHTML = '<span class="led"></span><span>' + r.name + '</span><span class="st-url">' + r.url + '</span>';
+
+  panel.appendChild(loading);
+  panel.appendChild(iframe);
+  panel.appendChild(status);
+  stageEl.appendChild(panel);
+  panels[r.id] = { panel, iframe, loading, status };
+});
+
+// ===== 切换 =====
+let current = RADARS[0].id;
+function switchTo(id) {
+  if (id === current) return;
+  current = id;
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.id === id));
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.dataset.id === id));
+}
+
+// ===== 在新窗口打开当前雷达 =====
+document.getElementById('openBtn').onclick = () => {
+  const r = RADARS.find(r => r.id === current);
+  window.open(r.url, '_blank', 'noopener');
+};
+
+// ===== 刷新当前 =====
+document.getElementById('reloadBtn').onclick = () => {
+  const p = panels[current];
+  p.iframe.src = p.iframe.src;
+  p.loading.classList.remove('hide');
+  const name = RADARS.find(r => r.id === current).name;
+  setTimeout(() => { p.loading.classList.add('hide'); }, 1800);
+};
+
+// ===== 全屏 =====
+document.getElementById('fullBtn').onclick = () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen().catch(() => {});
+};
+
+// 键盘 1/2/3
+document.addEventListener('keydown', e => {
+  const map = { '1':0, '2':1, '3':2 };
+  if (e.key in map) switchTo(RADARS[map[e.key]].id);
+});
+</script>
+</body>
+</html>
